@@ -1,0 +1,86 @@
+import pandas as pd
+import numpy as np
+from concurrent.futures import ProcessPoolExecutor
+
+
+df_trend = pd.read_csv("df_hangqing.csv", index_col=["datetime", "id"])
+df_trend.index = df_trend.index.set_levels(pd.to_datetime(df_trend.index.levels[0]), level=0)
+
+def get_factor(df_trend, backlook):
+    df_trend["signal"] = (df_trend.groupby("id")["close"]
+                          .transform(lambda x: x / x.rolling(backlook).mean() - 1))
+    df_trend = df_trend[["signal", "close"]]
+    return df_trend
+
+def calculate_sharpe(df_trend, backlook, is_dimension=True, is_rank=True):
+    df_factor = get_factor(df_trend, backlook)
+    dict_summary = {}
+
+    if is_dimension:
+        df_factor["signal"] = (
+            df_factor.groupby("id")["signal"]
+            .transform(lambda x: (x - x.rolling(60).mean()) / x.rolling(60).std()))
+
+    if is_rank:
+        df_factor["up_percent"] = (
+            df_factor.groupby("datetime")["signal"].transform(lambda x: np.nanquantile(x, q=0.7)))
+        df_factor["down_percent"] = (
+            df_factor.groupby("datetime")["signal"].transform(lambda x: np.nanquantile(x, q=0.3)))
+
+        df_factor["signal"] = (
+            np.where(df_factor["signal"] > df_factor["up_percent"], 1, 0)
+            + np.where(df_factor["signal"] < df_factor["down_percent"], -1, 0))
+
+    df_factor["gain"] = (df_factor.groupby("id")["close"].transform(lambda x: x.shift(-1) / x - 1))    
+    df_factor["return"] = df_factor["signal"] * df_factor["gain"]
+
+    df_daily = df_factor["return"].groupby("datetime").sum()
+
+    total_sharpe = df_daily.mean() / df_daily.std() * np.sqrt(240)
+    dict_summary["total_sharpe"] = total_sharpe
+
+    for year, group in df_daily.groupby(df_daily.index.year):
+        thisyear_sharpe = np.mean(group) / np.std(group) * np.sqrt(240)
+        dict_summary[str(year) + "_sharpe"] = thisyear_sharpe
+
+    df_factor["changes"] = (df_factor.groupby("id")["signal"].transform(lambda x: x.diff().abs()))
+    dict_summary["single_return"] = (df_daily.sum() / df_factor["changes"].sum() * 10000)
+    dict_summary["backlook"] = backlook
+    dict_summary["is_dimension"] = is_dimension
+    dict_summary["is_rank"] = is_rank
+
+    return dict_summary
+
+if __name__ == "__main__":
+    
+    # TODO: Multithreading
+    summary = calculate_sharpe(df_trend, backlook=3, is_dimension=True, is_rank=True)
+    print(summary)
+
+def run_one(args):
+    backlook, is_dimension, is_rank = args
+    return calculate_sharpe(df_trend, backlook, is_dimension, is_rank)
+
+if __name__ == "__main__":
+
+    backlooks     = [1, 3, 4, 5, 6, 7]
+    is_dimensions = [True, False]
+    is_ranks      = [True, False]
+ 
+    params = [(backlook, is_dimension, is_rank)
+                for backlook     in backlooks
+                for is_dimension in is_dimensions
+                for is_rank      in is_ranks]
+ 
+    with ProcessPoolExecutor() as executor:
+        results = list(executor.map(run_one, params))
+    results.sort(key=lambda x: x["total_sharpe"], reverse=True)
+ 
+    for r in results:
+        print(
+            f"backlook={r['backlook']}"
+            f"  dimension={r['is_dimension']}"
+            f"  rank={r['is_rank']}"
+            f"  sharpe={round(float(r['total_sharpe']), 4)}"
+        )
+ 
