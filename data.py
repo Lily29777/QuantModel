@@ -51,15 +51,30 @@ def calculate_sharpe(df_trend, backlook, is_dimension=True, is_rank=True):
 
     return dict_summary
 
-if __name__ == "__main__":
-    
-    # TODO: Multithreading
-    summary = calculate_sharpe(df_trend, backlook=3, is_dimension=True, is_rank=True)
-    print(summary)
+# Helper functions for the main
 
 def run_one(args):
     backlook, is_dimension, is_rank = args
     return calculate_sharpe(df_trend, backlook, is_dimension, is_rank)
+
+def build_result_table(results):
+    df_results = pd.DataFrame(results)
+    yearly_cols = sorted([c for c in df_results.columns if c.endswith("_sharpe") and c != "total_sharpe"])
+ 
+    param_cols = ["backlook", "is_dimension", "is_rank"]
+    fixed_cols = ["total_sharpe", "single_return"] + param_cols + yearly_cols
+
+    df_results = df_results[fixed_cols]
+ 
+    df_results = df_results.sort_values("total_sharpe", ascending=False)
+ 
+    df_results = df_results.reset_index(drop=True)
+    df_results.index = df_results.index + 1
+ 
+    float_cols = ["total_sharpe", "single_return"] + yearly_cols
+    df_results[float_cols] = df_results[float_cols].round(4)
+ 
+    return df_results
 
 if __name__ == "__main__":
 
@@ -74,13 +89,14 @@ if __name__ == "__main__":
  
     with ProcessPoolExecutor() as executor:
         results = list(executor.map(run_one, params))
-    results.sort(key=lambda x: x["total_sharpe"], reverse=True)
+
+    df_results = build_result_table(results)
+        
+    pd.set_option("display.max_columns", None)
+    pd.set_option("display.width", None)
+    pd.set_option("display.float_format", "{:.4f}".format)
+    print(df_results)
  
-    for r in results:
-        print(
-            f"backlook={r['backlook']}"
-            f"  dimension={r['is_dimension']}"
-            f"  rank={r['is_rank']}"
-            f"  sharpe={round(float(r['total_sharpe']), 4)}"
-        )
+    df_results.to_csv("results.csv")
+    print("\nSaved to results.csv")
  
