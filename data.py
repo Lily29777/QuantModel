@@ -1,18 +1,13 @@
 import pandas as pd
 import numpy as np
 from concurrent.futures import ProcessPoolExecutor
+from factor1 import get_factor1
 
 
 df_trend = pd.read_csv("df_hangqing.csv", index_col=["datetime", "id"])
 df_trend.index = df_trend.index.set_levels(pd.to_datetime(df_trend.index.levels[0]), level=0)
 
-def get_factor(df_trend, backlook):
-    df_trend["signal"] = (df_trend.groupby("id")["close"]
-                          .transform(lambda x: x / x.rolling(backlook).mean() - 1))
-    df_trend = df_trend[["signal", "close"]]
-    return df_trend
-
-def calculate_sharpe(df_trend, backlook, is_dimension=True, is_rank=True):
+def calculate_sharpe(df_trend, backlook, get_factor, is_dimension=True, is_rank=True):
     df_factor = get_factor(df_trend, backlook)
     dict_summary = {}
 
@@ -55,7 +50,7 @@ def calculate_sharpe(df_trend, backlook, is_dimension=True, is_rank=True):
 
 def run_one(args):
     backlook, is_dimension, is_rank = args
-    return calculate_sharpe(df_trend, backlook, is_dimension, is_rank)
+    return calculate_sharpe(df_trend, backlook, get_factor1, is_dimension, is_rank)
 
 def build_result_table(results):
     df_results = pd.DataFrame(results)
