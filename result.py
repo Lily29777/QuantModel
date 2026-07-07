@@ -2,6 +2,7 @@ import pandas as pd
 import numpy as np
 from concurrent.futures import ProcessPoolExecutor
 from factor1 import get_factor1
+from factor2 import get_factor2
 
 
 df_trend = pd.read_csv("df_hangqing.csv", index_col=["datetime", "id"])
@@ -50,7 +51,7 @@ def calculate_sharpe(df_trend, backlook, get_factor, is_dimension=True, is_rank=
 
 def run_one(args):
     backlook, is_dimension, is_rank = args
-    return calculate_sharpe(df_trend, backlook, get_factor1, is_dimension, is_rank)
+    return calculate_sharpe(df_trend, backlook, get_factor2, is_dimension, is_rank)
 
 def build_result_table(results):
     df_results = pd.DataFrame(results)
@@ -73,7 +74,7 @@ def build_result_table(results):
 
 if __name__ == "__main__":
 
-    backlooks     = [1, 3, 4, 5, 6, 7]
+    backlooks     = [1, 3, 5, 6, 7, 10]
     is_dimensions = [True, False]
     is_ranks      = [True, False]
  
